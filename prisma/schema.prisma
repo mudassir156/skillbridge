@@ -1,0 +1,125 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+// User model - represents freelancers and project owners
+model User {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  email         String    @unique
+  password      String
+  firstName     String
+  lastName      String
+  avatar        String?
+  bio           String?
+  hourlyRate    Float?
+  role          UserRole  @default(FREELANCER)
+
+  skills        String[]
+  experience    String?
+  portfolio     String?
+
+  ownedProjects Project[] @relation("ProjectOwner")
+  applications  Application[] @relation("Applicant")
+  sentMessages  Message[] @relation("Sender")
+  receivedMessages Message[] @relation("Recipient")
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([role]) // ✅ keep this
+}
+
+// Project model
+model Project {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  title         String
+  description   String
+  budget        Float
+  duration      String    // e.g., "2-4 weeks"
+  status        ProjectStatus @default(OPEN)
+  skillsRequired String[]
+  
+  // Relations
+  ownerId       String    @db.ObjectId
+  owner         User      @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  applications  Application[] @relation("ProjectApplications")
+  messages      Message[]
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([ownerId])
+  @@index([status])
+}
+
+// Application model - tracks project applications
+model Application {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  coverLetter   String
+  proposedRate  Float
+  estimatedTime String    // e.g., "2 weeks"
+  status        ApplicationStatus @default(PENDING)
+  
+  // Relations
+  projectId     String    @db.ObjectId
+  project       Project   @relation("ProjectApplications", fields: [projectId], references: [id], onDelete: Cascade)
+  applicantId   String    @db.ObjectId
+  applicant     User      @relation("Applicant", fields: [applicantId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([projectId, applicantId])
+  @@index([projectId])
+  @@index([applicantId])
+  @@index([status])
+}
+
+// Message model - for communication between project owners and applicants
+model Message {
+  id            String    @id @default(auto()) @map("_id") @db.ObjectId
+  content       String
+  
+  // Relations
+  senderId      String    @db.ObjectId
+  sender        User      @relation("Sender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipientId   String    @db.ObjectId
+  recipient     User      @relation("Recipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  projectId     String    @db.ObjectId
+  project       Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  createdAt     DateTime  @default(now())
+
+  @@index([senderId])
+  @@index([recipientId])
+  @@index([projectId])
+}
+
+// Enums
+enum UserRole {
+  FREELANCER
+  CLIENT
+  ADMIN
+}
+
+enum ProjectStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum ApplicationStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
